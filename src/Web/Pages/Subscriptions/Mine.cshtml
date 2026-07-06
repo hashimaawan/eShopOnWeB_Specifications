@@ -1,0 +1,149 @@
+@page
+@using Microsoft.eShopWeb.ApplicationCore.Entities.SubscriptionAggregate
+@model Microsoft.eShopWeb.Web.Pages.Subscriptions.MineModel
+@{
+    ViewData["Title"] = "My Subscriptions";
+}
+
+<div class="container">
+    <h1>My Subscriptions</h1>
+    <p><a asp-page="./Plans">Browse plans</a></p>
+
+    @if (TempData["SubscriptionMessage"] != null)
+    {
+        <div class="alert alert-success">@TempData["SubscriptionMessage"]</div>
+    }
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="alert alert-danger">@Model.ErrorMessage</div>
+    }
+
+    @if (Model.Subscriptions.Count == 0)
+    {
+        <p>You have no subscriptions yet. <a asp-page="./Plans">Choose a plan</a>.</p>
+    }
+
+    @foreach (var sub in Model.Subscriptions)
+    {
+        var isLive = sub.State == "active" || sub.State == "trialing";
+        <div class="card mb-4">
+            <div class="card-body">
+                <h4 class="card-title">@sub.ProductName <small class="text-muted">(@sub.ProductPrice.ToString("C"))</small></h4>
+                <p>
+                    State: <strong>@sub.State</strong> &middot; Subscription #@sub.Id<br />
+                    @if (sub.NextAssessmentAt.HasValue)
+                    {
+                        <span>Next billing: @sub.NextAssessmentAt.Value.ToString("d")<br /></span>
+                    }
+                    @if (sub.CancelAtEndOfPeriod)
+                    {
+                        <span class="text-warning">Scheduled to cancel at end of period (@sub.CurrentPeriodEndsAt?.ToString("d")).</span>
+                    }
+                </p>
+
+                @* UC4 — lifecycle actions *@
+                <div class="mb-3">
+                    @if (isLive)
+                    {
+                        <form method="post" asp-page-handler="Pause" class="d-inline">
+                            <input type="hidden" name="subscriptionId" value="@sub.Id" />
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">Pause</button>
+                        </form>
+                        <form method="post" asp-page-handler="Cancel" class="d-inline">
+                            <input type="hidden" name="subscriptionId" value="@sub.Id" />
+                            <input type="hidden" name="timing" value="Immediate" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Cancel now</button>
+                        </form>
+                        <form method="post" asp-page-handler="Cancel" class="d-inline">
+                            <input type="hidden" name="subscriptionId" value="@sub.Id" />
+                            <input type="hidden" name="timing" value="EndOfPeriod" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Cancel at period end</button>
+                        </form>
+                    }
+                    @if (sub.State == "on_hold")
+                    {
+                        <form method="post" asp-page-handler="Resume" class="d-inline">
+                            <input type="hidden" name="subscriptionId" value="@sub.Id" />
+                            <button type="submit" class="btn btn-sm btn-outline-primary">Resume</button>
+                        </form>
+                    }
+                    @if (sub.State == "canceled" || sub.State == "trial_ended")
+                    {
+                        <form method="post" asp-page-handler="Reactivate" class="d-inline">
+                            <input type="hidden" name="subscriptionId" value="@sub.Id" />
+                            <button type="submit" class="btn btn-sm btn-outline-primary">Reactivate</button>
+                        </form>
+                    }
+                </div>
+
+                @if (isLive)
+                {
+                    @* UC3 — plan change (preview then confirm) *@
+                    <div class="mb-3">
+                        <h6>Change plan</h6>
+                        <form method="post" asp-page-handler="PreviewPlanChange" class="form-inline">
+                            <input type="hidden" name="subscriptionId" value="@sub.Id" />
+                            <select name="targetPlanHandle" class="form-control form-control-sm mr-2">
+                                @foreach (var plan in Model.Plans)
+                                {
+                                    if (plan.Handle != sub.ProductHandle)
+                                    {
+                                        <option value="@plan.Handle">@plan.Name (@plan.Price.ToString("C"))</option>
+                                    }
+                                }
+                            </select>
+                            <select name="timing" class="form-control form-control-sm mr-2">
+                                <option value="Now">Now (prorated)</option>
+                                <option value="AtRenewal">At renewal (no proration)</option>
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-outline-info">Preview</button>
+                        </form>
+
+                        @if (Model.PendingPreview != null && Model.PendingPreviewSubscriptionId == sub.Id)
+                        {
+                            var p = Model.PendingPreview;
+                            <div class="alert alert-info mt-2">
+                                <strong>Preview: @sub.ProductName &rarr; @p.TargetPlanName (@p.Timing)</strong><br />
+                                Prorated adjustment: @p.ProratedAdjustment.ToString("C") &middot;
+                                Charge: @p.Charge.ToString("C") &middot;
+                                Payment due: @p.PaymentDue.ToString("C") &middot;
+                                Credit applied: @p.CreditApplied.ToString("C")<br />
+                                @if (p.EffectiveDate.HasValue)
+                                {
+                                    <span>Effective: @p.EffectiveDate.Value.ToString("d")<br /></span>
+                                }
+                                <form method="post" asp-page-handler="ConfirmPlanChange" class="mt-2">
+                                    <input type="hidden" name="subscriptionId" value="@sub.Id" />
+                                    <input type="hidden" name="targetPlanHandle" value="@p.TargetPlanHandle" />
+                                    <input type="hidden" name="targetPlanName" value="@p.TargetPlanName" />
+                                    <input type="hidden" name="currentPlanHandle" value="@p.CurrentPlanHandle" />
+                                    <input type="hidden" name="timing" value="@p.Timing" />
+                                    <input type="hidden" name="proratedAdjustment" value="@p.ProratedAdjustment" />
+                                    <input type="hidden" name="charge" value="@p.Charge" />
+                                    <input type="hidden" name="paymentDue" value="@p.PaymentDue" />
+                                    <input type="hidden" name="creditApplied" value="@p.CreditApplied" />
+                                    @if (p.EffectiveDate.HasValue)
+                                    {
+                                        <input type="hidden" name="effectiveDate" value="@p.EffectiveDate.Value.ToString("o")" />
+                                    }
+                                    <button type="submit" class="btn btn-sm btn-primary">Confirm change</button>
+                                </form>
+                            </div>
+                        }
+                    </div>
+
+                    @* UC2 — record metered usage *@
+                    <div class="mb-2">
+                        <h6>Report usage (API Calls)</h6>
+                        <form method="post" asp-page-handler="RecordUsage" class="form-inline">
+                            <input type="hidden" name="subscriptionId" value="@sub.Id" />
+                            <input type="number" name="quantity" value="1" min="1" step="1" class="form-control form-control-sm mr-2" />
+                            <input type="text" name="memo" placeholder="memo (optional)" class="form-control form-control-sm mr-2" />
+                            <button type="submit" class="btn btn-sm btn-outline-success">Record usage</button>
+                        </form>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>

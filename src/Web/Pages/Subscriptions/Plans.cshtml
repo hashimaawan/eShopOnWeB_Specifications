@@ -1,0 +1,49 @@
+@page
+@model Microsoft.eShopWeb.Web.Pages.Subscriptions.PlansModel
+@{
+    ViewData["Title"] = "Subscription Plans";
+}
+
+<div class="container">
+    <h1>Subscription Plans</h1>
+
+    @if (TempData["SubscriptionMessage"] != null)
+    {
+        <div class="alert alert-success">@TempData["SubscriptionMessage"]</div>
+    }
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="alert alert-danger">@Model.ErrorMessage</div>
+    }
+
+    @if (Model.Plans.Count == 0)
+    {
+        <p>No plans are available right now.</p>
+    }
+    else
+    {
+        <div class="row">
+            @foreach (var plan in Model.Plans)
+            {
+                <div class="col-md-4">
+                    <div class="card mb-4">
+                        <div class="card-body">
+                            <h4 class="card-title">@plan.Name</h4>
+                            <h5 class="card-subtitle mb-2 text-muted">@plan.Price.ToString("C") / @plan.IntervalCount @plan.Interval</h5>
+                            @if (!string.IsNullOrEmpty(plan.Description))
+                            {
+                                <p class="card-text">@plan.Description</p>
+                            }
+                            <form method="post" asp-page-handler="Subscribe">
+                                <input type="hidden" name="planHandle" value="@plan.Handle" />
+                                <button type="submit" class="btn btn-primary">Subscribe</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    <a asp-page="./Mine">View my subscriptions</a>
+</div>
